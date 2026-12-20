@@ -16,6 +16,11 @@
   become: true
   become_user: root
   pre_tasks:
+    # TEMPORARY: DirtyWrap (CVE-2026-145930), remove with tasks/dirtywrap.yml
+    - name: DirtyWrap mitigation
+      ansible.builtin.import_tasks: tasks/dirtywrap.yml
+      tags: [security, dirtywrap]
+
     # Migration: drop legacy apt_repository/apt-key setup (key in trusted.gpg)
     - name: Find legacy Natefoo PPA source files
       ansible.builtin.find:
