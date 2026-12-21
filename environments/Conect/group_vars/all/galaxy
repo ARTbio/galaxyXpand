@@ -1,6 +1,9 @@
 ---
 # Galaxy
 
+# TEMPORARY: DirtyWrap (CVE-2026-145930), see tasks/dirtywrap.yml
+dirtywrap_mitigation: present
+
 galaxy_manage_cleanup: yes  # Install a cron job to clean up Galaxy framework and job execution temporary
 galaxyxpand_manage_nginx: false
 

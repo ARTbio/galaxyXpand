@@ -1,0 +1,60 @@
+---
+# TEMPORARY - DirtyWrap (CVE-2026-145930) mitigation.
+# Blocks the kernel tls module until Ubuntu ships a fixed kernel.
+# Driven by `dirtywrap_mitigation` (present | absent), default absent.
+# Remove this file and its import in playbook.yml once every host runs a
+# fixed kernel. See the tracking issue.
+
+- name: DirtyWrap | Block the kernel tls module
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/dirtywrap.conf
+    content: "install tls /bin/false\n"
+    owner: root
+    group: root
+    mode: "0644"
+  when: dirtywrap_mitigation | default('absent') == 'present'
+
+- name: DirtyWrap | Check whether the tls module is loaded
+  ansible.builtin.stat:
+    path: /sys/module/tls
+  register: dirtywrap_tls_module
+
+- name: DirtyWrap | Gather service facts
+  ansible.builtin.service_facts:
+  when:
+    - dirtywrap_mitigation | default('absent') == 'present'
+    - dirtywrap_tls_module.stat.exists
+
+# OpenSSL attaches the tls ULP to every TLS socket, so the module cannot be
+# unloaded while nginx holds TLS connections: stop it, unload, start it again.
+- name: DirtyWrap | Unload the tls module
+  when:
+    - dirtywrap_mitigation | default('absent') == 'present'
+    - dirtywrap_tls_module.stat.exists
+  block:
+    - name: DirtyWrap | Stop nginx
+      ansible.builtin.service:
+        name: nginx
+        state: stopped
+      when: "'nginx.service' in ansible_facts.services"
+
+    - name: DirtyWrap | Unload tls
+      ansible.builtin.command:
+        cmd: modprobe -r tls
+      register: dirtywrap_tls_unload
+      retries: 5
+      delay: 2
+      until: dirtywrap_tls_unload.rc == 0
+      changed_when: dirtywrap_tls_unload.rc == 0
+  always:
+    - name: DirtyWrap | Start nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
+      when: "'nginx.service' in ansible_facts.services"
+
+- name: DirtyWrap | Remove the block (fixed kernel running)
+  ansible.builtin.file:
+    path: /etc/modprobe.d/dirtywrap.conf
+    state: absent
+  when: dirtywrap_mitigation | default('absent') == 'absent'
